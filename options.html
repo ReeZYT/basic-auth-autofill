@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Basic Auth Autofill – Einstellungen</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 900px; padding: 0 1rem; color: #222; }
+    h1 { font-size: 1.4rem; }
+    p.hint { color: #555; font-size: .9rem; line-height: 1.5; }
+    code { background: #f1f1f1; padding: 1px 4px; border-radius: 3px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+    th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #ddd; vertical-align: middle; }
+    th { font-size: .85rem; color: #555; }
+    input[type=text], input[type=password] { width: 100%; box-sizing: border-box; padding: .35rem; }
+    button { padding: .4rem .8rem; cursor: pointer; }
+    .actions { margin-top: 1rem; display: flex; gap: .5rem; align-items: center; }
+    #status { color: #2a7; font-size: .9rem; }
+    .pw { display: flex; gap: .25rem; }
+  </style>
+</head>
+<body>
+  <h1>Basic Auth Autofill</h1>
+  <p class="hint">
+    Trage pro Seite ein Muster und die Zugangsdaten ein. Muster-Beispiele:
+    <code>example.com</code>, <code>*.example.com</code>, <code>intranet.local:8080</code>,
+    <code>https://example.com/admin/*</code>. Der erste passende Eintrag wird verwendet.
+    Realm ist optional (leer = jeder Realm).
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:4%">Aktiv</th>
+        <th style="width:28%">Muster</th>
+        <th style="width:16%">Realm</th>
+        <th style="width:18%">Benutzer</th>
+        <th style="width:26%">Passwort</th>
+        <th style="width:8%"></th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+
+  <div class="actions">
+    <button id="add">+ Eintrag</button>
+    <button id="save">Speichern</button>
+    <span id="status"></span>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>
