@@ -24,7 +24,8 @@ Realm is optional. If the credentials are wrong, the normal Chrome dialog shows 
 
 - Entries are encrypted with **AES-256-GCM**, the key is derived from your master password (**PBKDF2-SHA256, 600k iterations**). Nothing is stored in plain text.
 - After unlocking, the key only lives in `chrome.storage.session` (memory, gone when Chrome closes). You unlock once per browser start.
-- **Auto-lock** after X minutes is optional. While locked, nothing gets filled in and the icon shows a 🔒.
+- **Auto-lock** after X minutes is optional. While locked, nothing gets filled in.
+- The icon shows the state: 🔴 locked, 🟢 unlocked, 🟠 no master password set up yet.
 - Chrome caches working Basic Auth logins by itself. On lock, the extension clears that cache for the sites it filled in (this also deletes the cookies of those sites, can be turned off).
 - Credentials are only sent over **HTTPS** unless you tick **HTTP** for an entry (e.g. local dev servers).
 - Forgot the master password? Then the data is gone, you can only reset.

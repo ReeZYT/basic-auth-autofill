@@ -1,16 +1,28 @@
 {
   "manifest_version": 3,
   "name": "Basic Auth Autofill",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Füllt HTTP-Basic-Auth-Abfragen automatisch mit verschlüsselt gespeicherten Zugangsdaten aus.",
   "permissions": ["webRequest", "webRequestAuthProvider", "storage", "alarms", "browsingData"],
   "host_permissions": ["<all_urls>"],
+  "icons": {
+    "16": "icons/unlocked-16.png",
+    "32": "icons/unlocked-32.png",
+    "48": "icons/unlocked-48.png",
+    "128": "icons/unlocked-128.png"
+  },
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
   "action": {
-    "default_title": "Basic Auth Autofill – Einstellungen"
+    "default_title": "Basic Auth Autofill",
+    "default_icon": {
+      "16": "icons/locked-16.png",
+      "32": "icons/locked-32.png",
+      "48": "icons/locked-48.png",
+      "128": "icons/locked-128.png"
+    }
   },
   "options_page": "options.html"
 }

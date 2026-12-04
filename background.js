@@ -105,16 +105,29 @@ function cleanup(details) {
 chrome.webRequest.onCompleted.addListener(cleanup, { urls: ["<all_urls>"] });
 chrome.webRequest.onErrorOccurred.addListener(cleanup, { urls: ["<all_urls>"] });
 
-// Schloss am Icon, solange der Tresor gesperrt ist
+// Icon-Farbe zeigt den Zustand:
+//   rot    = gesperrt
+//   grün   = entsperrt
+//   orange = noch kein Master-Passwort eingerichtet
+const TITLES = {
+  locked: "Basic Auth Autofill – gesperrt (klicken zum Entsperren)",
+  unlocked: "Basic Auth Autofill – entsperrt",
+  setup: "Basic Auth Autofill – noch kein Master-Passwort (klicken zum Einrichten)"
+};
+
+function iconPaths(state) {
+  const paths = {};
+  for (const size of [16, 32, 48, 128]) paths[size] = `icons/${state}-${size}.png`;
+  return paths;
+}
+
 async function updateBadge() {
-  const locked = (await getVault()) !== null && (await getKey()) === null;
-  await chrome.action.setBadgeBackgroundColor({ color: "#666" });
-  await chrome.action.setBadgeText({ text: locked ? "🔒" : "" });
-  await chrome.action.setTitle({
-    title: locked
-      ? "Basic Auth Autofill – gesperrt (klicken zum Entsperren)"
-      : "Basic Auth Autofill – Einstellungen"
-  });
+  let state;
+  if ((await getVault()) === null) state = "setup";
+  else state = (await getKey()) === null ? "locked" : "unlocked";
+  await chrome.action.setIcon({ path: iconPaths(state) });
+  await chrome.action.setBadgeText({ text: "" });
+  await chrome.action.setTitle({ title: TITLES[state] });
 }
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
