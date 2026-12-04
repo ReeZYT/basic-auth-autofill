@@ -2,36 +2,12 @@
 // Fängt Basic-Auth-Abfragen ab und antwortet mit gespeicherten Zugangsdaten.
 
 import { loadEntries, getVault, getKey, lock, rememberOrigin } from "./vault.js";
+import { matches, isUsable } from "./match.js";
 
 // Merkt sich, für welche Requests wir schon Zugangsdaten geschickt haben.
 // Sind die Daten falsch, fragt der Server erneut – dann zeigen wir den
 // normalen Chrome-Dialog statt in einer Endlosschleife zu landen.
 const attempted = new Set();
-
-function globToRegex(glob) {
-  const escaped = glob
-    .trim()
-    .toLowerCase()
-    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-    .replace(/\*/g, ".*")
-    .replace(/\?/g, ".");
-  return new RegExp("^" + escaped + "$");
-}
-
-// Muster-Beispiele:
-//   example.com            -> nur dieser Host (jeder Port)
-//   *.example.com          -> alle Subdomains
-//   intranet.local:8080    -> Host + bestimmter Port
-//   https://example.com/admin/*  -> komplette URL mit Pfad
-function matches(pattern, url) {
-  const p = (pattern || "").trim().toLowerCase();
-  if (!p) return false;
-  if (p.includes("://")) {
-    return globToRegex(p).test(url.href.toLowerCase());
-  }
-  const re = globToRegex(p);
-  return re.test(url.host.toLowerCase()) || re.test(url.hostname.toLowerCase());
-}
 
 async function findCredentials(details) {
   const entries = await loadEntries();
@@ -48,9 +24,8 @@ async function findCredentials(details) {
   }
   return (
     entries.find((e) => {
-      if (e.enabled === false) return false;
-      // Über unverschlüsseltes HTTP nur, wenn für den Eintrag erlaubt
-      if (url.protocol !== "https:" && !e.allowHttp) return false;
+      // Pausiert oder unverschlüsseltes HTTP ohne Freigabe -> nicht verwenden
+      if (!isUsable(e, url)) return false;
       if (!matches(e.pattern, url)) return false;
       if (e.realm && details.realm && e.realm !== details.realm) return false;
       return true;
@@ -71,6 +46,8 @@ chrome.webRequest.onAuthRequired.addListener(
       respond({});
       return;
     }
+    rememberChallenge(details).catch(() => {});
+
     // Schon einmal probiert -> Daten falsch, normalen Dialog zeigen
     if (attempted.has(details.requestId)) {
       attempted.delete(details.requestId);
@@ -105,6 +82,23 @@ function cleanup(details) {
 chrome.webRequest.onCompleted.addListener(cleanup, { urls: ["<all_urls>"] });
 chrome.webRequest.onErrorOccurred.addListener(cleanup, { urls: ["<all_urls>"] });
 
+// Merkt sich pro Tab die letzte Login-Abfrage, damit das Popup
+// "Diese Seite verlangt einen Login" anzeigen und den Realm vorschlagen kann.
+async function rememberChallenge(details) {
+  if (details.tabId < 0 || details.type !== "main_frame") return;
+  const { challenges = {} } = await chrome.storage.session.get("challenges");
+  challenges[details.tabId] = { url: details.url, realm: details.realm || "", at: Date.now() };
+  await chrome.storage.session.set({ challenges });
+}
+
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+  const { challenges = {} } = await chrome.storage.session.get("challenges");
+  if (tabId in challenges) {
+    delete challenges[tabId];
+    await chrome.storage.session.set({ challenges });
+  }
+});
+
 // Icon-Farbe zeigt den Zustand:
 //   rot    = gesperrt
 //   grün   = entsperrt
@@ -138,7 +132,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "session" || (area === "local" && "vault" in changes)) {
+  if ((area === "session" && "key" in changes) || (area === "local" && "vault" in changes)) {
     updateBadge();
   }
 });
@@ -146,6 +140,3 @@ chrome.storage.onChanged.addListener((changes, area) => {
 chrome.runtime.onStartup.addListener(updateBadge);
 chrome.runtime.onInstalled.addListener(updateBadge);
 updateBadge();
-
-// Klick auf das Icon öffnet die Einstellungen
-chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());

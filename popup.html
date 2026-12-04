@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="dark">
+  <title>Basic Auth Autofill</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <!-- ============ Icon-Sprite (inline, keine externen Libraries) ============ -->
+  <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.7-1.5"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c6 0 9.5 7 9.5 7a16 16 0 0 1-3 3.9M6.5 6.6A16.4 16.4 0 0 0 2.5 12S6 19 12 19a9.4 9.4 0 0 0 5.3-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.9 12.1L19 4M16 7l2.5 2.5M13.5 9.5l2 2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-login" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l4-4-4-4M14 12H4"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3l9-16zM12 10v4M12 17v.5"/></symbol>
+  </svg>
+
+  <div class="app" id="app">
+
+    <!-- ===================== Ersteinrichtung ===================== -->
+    <section class="view view--center" id="view-setup" hidden>
+      <div class="hero">
+        <div class="hero__icon"><svg class="i"><use href="#i-shield"/></svg></div>
+        <h1 class="hero__title">Tresor einrichten</h1>
+        <p class="hero__text">Leg ein Master-Passwort fest. Damit werden alle Zugangsdaten verschlüsselt, bevor sie gespeichert werden.</p>
+      </div>
+      <form class="stack" id="setup-form" novalidate>
+        <div class="field">
+          <label class="label" for="setup-pw">Master-Passwort</label>
+          <div class="input-wrap">
+            <input class="input mono" type="password" id="setup-pw" autocomplete="new-password" minlength="10" required>
+            <button class="input-btn" type="button" data-toggle-pw="setup-pw" title="Passwort anzeigen" aria-label="Passwort anzeigen"><svg class="i"><use href="#i-eye"/></svg></button>
+          </div>
+          <div class="meter" id="setup-meter" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+        </div>
+        <div class="field">
+          <label class="label" for="setup-pw2">Wiederholen</label>
+          <input class="input mono" type="password" id="setup-pw2" autocomplete="new-password" required>
+        </div>
+        <p class="hint" id="setup-hint">Mindestens 10 Zeichen. Vergisst du es, sind die Daten weg.</p>
+        <p class="error" id="setup-error" role="alert"></p>
+        <button class="btn btn--primary btn--block" type="submit" id="setup-submit">Verschlüsselung einrichten</button>
+      </form>
+    </section>
+
+    <!-- ===================== Gesperrt ===================== -->
+    <section class="view view--center" id="view-locked" hidden>
+      <div class="hero">
+        <div class="hero__icon hero__icon--locked"><svg class="i"><use href="#i-lock"/></svg></div>
+        <h1 class="hero__title">Gesperrt</h1>
+        <p class="hero__text">Entsperre den Tresor, damit Logins wieder automatisch ausgefüllt werden.</p>
+      </div>
+      <form class="stack" id="unlock-form" novalidate>
+        <div class="input-wrap">
+          <input class="input input--lg mono" type="password" id="unlock-pw" placeholder="Master-Passwort" autocomplete="current-password" aria-label="Master-Passwort" autofocus>
+          <button class="input-btn" type="button" data-toggle-pw="unlock-pw" title="Passwort anzeigen" aria-label="Passwort anzeigen"><svg class="i"><use href="#i-eye"/></svg></button>
+        </div>
+        <p class="error" id="unlock-error" role="alert"></p>
+        <button class="btn btn--primary btn--block" type="submit" id="unlock-submit">Entsperren</button>
+      </form>
+      <div class="forgot">
+        <button class="link" type="button" id="forgot-toggle" aria-expanded="false" aria-controls="forgot-panel">Passwort vergessen?</button>
+        <div class="forgot__panel" id="forgot-panel" hidden>
+          <p class="hint">Ohne Master-Passwort lassen sich die Daten nicht wiederherstellen. Du kannst nur alles löschen und neu anfangen.</p>
+          <button class="btn btn--danger btn--block" type="button" id="reset-btn" data-confirm="Wirklich alles löschen?">Alle Daten löschen</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== Hauptansicht ===================== -->
+    <section class="view" id="view-main" hidden>
+      <header class="top">
+        <div class="wordmark">
+          <span class="wordmark__dot" aria-hidden="true"></span>
+          <span>Basic Auth</span>
+          <span class="status" id="status" title="Tresor ist entsperrt"><span class="dot"></span>Entsperrt</span>
+        </div>
+        <div class="top__actions">
+          <button class="icon-btn" type="button" id="btn-settings" title="Einstellungen" aria-label="Einstellungen"><svg class="i"><use href="#i-sliders"/></svg></button>
+          <button class="icon-btn" type="button" id="btn-lock" title="Jetzt sperren" aria-label="Jetzt sperren"><svg class="i"><use href="#i-lock"/></svg></button>
+        </div>
+      </header>
+
+      <div class="searchbar">
+        <label class="search">
+          <svg class="i search__icon"><use href="#i-search"/></svg>
+          <input type="search" id="search" placeholder="Suchen …" autocomplete="off" spellcheck="false" aria-label="Einträge durchsuchen" autofocus>
+          <kbd class="search__kbd" aria-hidden="true">/</kbd>
+        </label>
+        <button class="btn btn--primary btn--sm" type="button" id="btn-new" title="Neuen Eintrag anlegen">
+          <svg class="i"><use href="#i-plus"/></svg>Neu
+        </button>
+      </div>
+
+      <div class="scroll" id="scroll">
+        <!-- Aktuelle Seite / Vorschlag (wird per JS gefüllt) -->
+        <div id="current"></div>
+
+        <div class="section-head" id="list-head">
+          <span class="section-head__title">Gespeichert</span>
+          <span class="section-head__meta mono" id="list-count"></span>
+        </div>
+        <ul class="rows" id="list" role="list"></ul>
+
+        <!-- Empty State -->
+        <div class="empty" id="empty" hidden>
+          <div class="empty__icon"><svg class="i"><use href="#i-key"/></svg></div>
+          <h2 class="empty__title">Noch keine Zugänge</h2>
+          <p class="empty__text">Speicher Zugangsdaten für eine Seite. Fragt sie das nächste Mal nach einem Basic-Auth-Login, wird er automatisch ausgefüllt.</p>
+          <button class="btn btn--primary" type="button" id="empty-add"><svg class="i"><use href="#i-plus"/></svg>Ersten Zugang anlegen</button>
+        </div>
+
+        <!-- Keine Treffer -->
+        <div class="empty empty--compact" id="no-results" hidden>
+          <p class="empty__text" id="no-results-text"></p>
+          <button class="btn btn--sm" type="button" id="no-results-add"><svg class="i"><use href="#i-plus"/></svg>Als neuen Zugang anlegen</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== Slide-over: Eintrag ===================== -->
+    <section class="panel" id="panel-entry" role="dialog" aria-modal="true" aria-labelledby="entry-title" hidden>
+      <header class="panel__head">
+        <button class="icon-btn" type="button" id="entry-close" title="Schließen (Esc)" aria-label="Schließen"><svg class="i"><use href="#i-x"/></svg></button>
+        <h2 class="panel__title" id="entry-title">Neuer Zugang</h2>
+        <button class="icon-btn icon-btn--danger" type="button" id="entry-delete" title="Löschen" aria-label="Eintrag löschen" data-confirm="Löschen?" hidden><svg class="i"><use href="#i-trash"/></svg><span class="confirm-label"></span></button>
+      </header>
+      <form class="panel__body stack" id="entry-form" novalidate>
+        <div class="field">
+          <label class="label" for="f-pattern">Domain / Muster</label>
+          <input class="input mono" type="text" id="f-pattern" placeholder="admin.example.com" autocomplete="off" spellcheck="false" required>
+          <p class="hint" id="f-pattern-hint">z. B. <span class="mono">example.com</span>, <span class="mono">*.example.com</span>, <span class="mono">host:8080</span></p>
+        </div>
+        <div class="field">
+          <label class="label" for="f-label">Bezeichnung <span class="label__opt">optional</span></label>
+          <input class="input" type="text" id="f-label" placeholder="z. B. Prod Admin" autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="label" for="f-username">Benutzer</label>
+          <input class="input mono" type="text" id="f-username" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label class="label" for="f-password">Passwort</label>
+          <div class="input-wrap">
+            <input class="input mono" type="password" id="f-password" autocomplete="new-password">
+            <button class="input-btn" type="button" data-toggle-pw="f-password" title="Passwort anzeigen" aria-label="Passwort anzeigen"><svg class="i"><use href="#i-eye"/></svg></button>
+          </div>
+        </div>
+
+        <details class="disclosure" id="f-advanced">
+          <summary class="disclosure__summary">Erweitert<svg class="i"><use href="#i-chevron"/></svg></summary>
+          <div class="stack disclosure__body">
+            <div class="field">
+              <label class="label" for="f-realm">Realm <span class="label__opt">optional</span></label>
+              <input class="input mono" type="text" id="f-realm" placeholder="leer = jeder Realm" autocomplete="off" spellcheck="false">
+            </div>
+            <label class="switch-row">
+              <span class="switch-row__text">
+                <span>Aktiv</span>
+                <span class="hint">Pausierte Einträge werden nicht ausgefüllt.</span>
+              </span>
+              <input type="checkbox" class="switch" id="f-enabled" checked>
+            </label>
+            <label class="switch-row">
+              <span class="switch-row__text">
+                <span>Auch über HTTP</span>
+                <span class="hint">Sonst nur über HTTPS. Für lokale Dev-Server.</span>
+              </span>
+              <input type="checkbox" class="switch" id="f-allowhttp">
+            </label>
+          </div>
+        </details>
+
+        <p class="error" id="entry-error" role="alert"></p>
+      </form>
+      <footer class="panel__foot">
+        <button class="btn" type="button" id="entry-cancel">Abbrechen</button>
+        <button class="btn btn--primary" type="submit" form="entry-form" id="entry-save">Speichern</button>
+      </footer>
+    </section>
+
+    <!-- ===================== Slide-over: Einstellungen ===================== -->
+    <section class="panel" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+      <header class="panel__head">
+        <button class="icon-btn" type="button" id="settings-close" title="Schließen (Esc)" aria-label="Schließen"><svg class="i"><use href="#i-x"/></svg></button>
+        <h2 class="panel__title" id="settings-title" tabindex="-1">Einstellungen</h2>
+        <span class="panel__spacer"></span>
+      </header>
+      <div class="panel__body">
+        <div class="section-head"><span class="section-head__title">Sicherheit</span></div>
+        <div class="rows">
+          <label class="setting">
+            <span class="setting__text">
+              <span>Automatisch sperren</span>
+              <span class="hint">Danach musst du neu entsperren. „Erst beim Beenden“ heißt: bis Chrome geschlossen wird.</span>
+            </span>
+            <select class="select" id="s-autolock">
+              <option value="0">Erst beim Beenden</option>
+              <option value="5">nach 5 Min.</option>
+              <option value="15">nach 15 Min.</option>
+              <option value="30">nach 30 Min.</option>
+              <option value="60">nach 1 Std.</option>
+              <option value="240">nach 4 Std.</option>
+              <option value="480">nach 8 Std.</option>
+            </select>
+          </label>
+          <label class="setting">
+            <span class="setting__text">
+              <span>Chrome-Login-Cache leeren</span>
+              <span class="hint">Beim Sperren vergisst Chrome die ausgefüllten Logins. Löscht dafür die Cookies dieser Seiten.</span>
+            </span>
+            <input type="checkbox" class="switch" id="s-clear">
+          </label>
+          <div class="setting setting--col">
+            <div class="setting__line">
+              <span class="setting__text"><span>Master-Passwort</span></span>
+              <button class="btn btn--sm" type="button" id="s-change-toggle" aria-expanded="false" aria-controls="s-change-form">Ändern</button>
+            </div>
+            <form class="stack" id="s-change-form" hidden novalidate>
+              <input class="input mono" type="password" id="s-new" placeholder="Neues Master-Passwort" autocomplete="new-password" aria-label="Neues Master-Passwort">
+              <input class="input mono" type="password" id="s-new2" placeholder="Wiederholen" autocomplete="new-password" aria-label="Neues Master-Passwort wiederholen">
+              <p class="error" id="s-change-error" role="alert"></p>
+              <button class="btn btn--primary btn--block" type="submit" id="s-change-submit">Passwort ändern</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="section-head section-head--danger"><span class="section-head__title">Gefahrenzone</span></div>
+        <div class="rows">
+          <div class="setting">
+            <span class="setting__text">
+              <span>Alle Daten löschen</span>
+              <span class="hint">Tresor und alle Zugänge. Nicht umkehrbar.</span>
+            </span>
+            <button class="btn btn--sm btn--danger" type="button" id="s-reset" data-confirm="Wirklich?">Löschen</button>
+          </div>
+        </div>
+
+        <p class="meta mono">AES-256-GCM · PBKDF2-SHA256 · 600k · v<span id="version"></span></p>
+      </div>
+    </section>
+
+    <!-- Toast -->
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+      <svg class="i toast__icon"><use href="#i-check"/></svg>
+      <span id="toast-text"></span>
+      <button class="toast__action" type="button" id="toast-action" hidden></button>
+    </div>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
