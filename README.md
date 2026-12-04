@@ -1,13 +1,13 @@
 # Basic Auth Autofill
 
-Chrome extension that fills in HTTP Basic Auth prompts automatically, so the login popup doesn't show up every time.
+Chrome extension that fills in HTTP Basic Auth prompts automatically, so the login popup doesn't show up every time. Credentials are encrypted with a master password.
 
 ## Installation
 
 1. Download or clone this repo
 2. Open `chrome://extensions` and turn on **Developer mode**
 3. Click **Load unpacked** and select this folder
-4. Click the extension icon, add your entries and hit **Save**
+4. Click the extension icon, set a master password, add your entries and hit **Save**
 
 ## Patterns
 
@@ -20,6 +20,15 @@ Chrome extension that fills in HTTP Basic Auth prompts automatically, so the log
 
 Realm is optional. If the credentials are wrong, the normal Chrome dialog shows up instead (no endless loop).
 
-> Passwords are stored unencrypted in `chrome.storage.local`. Fine for dev/staging, not for anything important.
+## Security
+
+- Entries are encrypted with **AES-256-GCM**, the key is derived from your master password (**PBKDF2-SHA256, 600k iterations**). Nothing is stored in plain text.
+- After unlocking, the key only lives in `chrome.storage.session` (memory, gone when Chrome closes). You unlock once per browser start.
+- **Auto-lock** after X minutes is optional. While locked, nothing gets filled in and the icon shows a 🔒.
+- Chrome caches working Basic Auth logins by itself. On lock, the extension clears that cache for the sites it filled in (this also deletes the cookies of those sites, can be turned off).
+- Credentials are only sent over **HTTPS** unless you tick **HTTP** for an entry (e.g. local dev servers).
+- Forgot the master password? Then the data is gone, you can only reset.
+
+Keep patterns for prod as specific as possible (no broad wildcards).
 
 Requires Chrome 108+.

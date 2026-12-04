@@ -1,6 +1,8 @@
 // Basic Auth Autofill – Service Worker
 // Fängt Basic-Auth-Abfragen ab und antwortet mit gespeicherten Zugangsdaten.
 
+import { loadEntries, getVault, getKey, lock, rememberOrigin } from "./vault.js";
+
 // Merkt sich, für welche Requests wir schon Zugangsdaten geschickt haben.
 // Sind die Daten falsch, fragt der Server erneut – dann zeigen wir den
 // normalen Chrome-Dialog statt in einer Endlosschleife zu landen.
@@ -32,7 +34,12 @@ function matches(pattern, url) {
 }
 
 async function findCredentials(details) {
-  const { entries = [] } = await chrome.storage.local.get("entries");
+  const entries = await loadEntries();
+  if (entries === null) {
+    // Tresor gesperrt -> normaler Dialog, Icon zeigt das Schloss
+    await updateBadge();
+    return null;
+  }
   let url;
   try {
     url = new URL(details.url);
@@ -42,6 +49,8 @@ async function findCredentials(details) {
   return (
     entries.find((e) => {
       if (e.enabled === false) return false;
+      // Über unverschlüsseltes HTTP nur, wenn für den Eintrag erlaubt
+      if (url.protocol !== "https:" && !e.allowHttp) return false;
       if (!matches(e.pattern, url)) return false;
       if (e.realm && details.realm && e.realm !== details.realm) return false;
       return true;
@@ -76,6 +85,7 @@ chrome.webRequest.onAuthRequired.addListener(
           return;
         }
         attempted.add(details.requestId);
+        rememberOrigin(new URL(details.url).origin).catch(() => {});
         respond({
           authCredentials: { username: entry.username, password: entry.password }
         });
@@ -94,6 +104,35 @@ function cleanup(details) {
 }
 chrome.webRequest.onCompleted.addListener(cleanup, { urls: ["<all_urls>"] });
 chrome.webRequest.onErrorOccurred.addListener(cleanup, { urls: ["<all_urls>"] });
+
+// Schloss am Icon, solange der Tresor gesperrt ist
+async function updateBadge() {
+  const locked = (await getVault()) !== null && (await getKey()) === null;
+  await chrome.action.setBadgeBackgroundColor({ color: "#666" });
+  await chrome.action.setBadgeText({ text: locked ? "🔒" : "" });
+  await chrome.action.setTitle({
+    title: locked
+      ? "Basic Auth Autofill – gesperrt (klicken zum Entsperren)"
+      : "Basic Auth Autofill – Einstellungen"
+  });
+}
+
+chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name === "autolock") {
+    await lock();
+    await updateBadge();
+  }
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "session" || (area === "local" && "vault" in changes)) {
+    updateBadge();
+  }
+});
+
+chrome.runtime.onStartup.addListener(updateBadge);
+chrome.runtime.onInstalled.addListener(updateBadge);
+updateBadge();
 
 // Klick auf das Icon öffnet die Einstellungen
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());

@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Basic Auth Autofill",
-  "version": "1.0.0",
-  "description": "Füllt HTTP-Basic-Auth-Abfragen automatisch mit gespeicherten Zugangsdaten aus.",
-  "permissions": ["webRequest", "webRequestAuthProvider", "storage"],
+  "version": "1.1.0",
+  "description": "Füllt HTTP-Basic-Auth-Abfragen automatisch mit verschlüsselt gespeicherten Zugangsdaten aus.",
+  "permissions": ["webRequest", "webRequestAuthProvider", "storage", "alarms", "browsingData"],
   "host_permissions": ["<all_urls>"],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "type": "module"
   },
   "action": {
     "default_title": "Basic Auth Autofill – Einstellungen"
