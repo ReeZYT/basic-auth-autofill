@@ -16,6 +16,7 @@ Chrome extension that fills in HTTP Basic Auth prompts automatically, so the log
 - **Current page first:** if the open tab matches an entry, it shows up on top with a one-click **Fill now** (reloads the tab so the login gets filled in). If a page asks for Basic Auth and nothing is saved yet, you get a **Save login** shortcut with host and realm already filled in.
 - **Search** is focused when the popup opens and filters by domain, label, user and realm.
 - Click a user name to copy it, use the icons to copy/show the password, edit or delete (delete needs a second click, and can be undone).
+- **Pop-out window:** the ↗ button opens the extension as its own window (like Bitwarden). Drag it to a monitor you're not sharing, it remembers the position and opens there next time. In the settings you can make the toolbar icon always open the window instead of the popup.
 - Keyboard: `/` search, `↑` `↓` move through the list, `Enter` open, `Esc` close / clear.
 
 ## Patterns

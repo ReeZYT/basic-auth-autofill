@@ -3,6 +3,7 @@
 
 import { loadEntries, getVault, getKey, lock, rememberOrigin } from "./vault.js";
 import { matches, isUsable } from "./match.js";
+import { openPopout, getPopoutId, saveBounds, applyActionMode } from "./popout.js";
 
 // Merkt sich, für welche Requests wir schon Zugangsdaten geschickt haben.
 // Sind die Daten falsch, fragt der Server erneut – dann zeigen wir den
@@ -140,3 +141,35 @@ chrome.storage.onChanged.addListener((changes, area) => {
 chrome.runtime.onStartup.addListener(updateBadge);
 chrome.runtime.onInstalled.addListener(updateBadge);
 updateBadge();
+
+// ---------- Eigenes Fenster (Pop-out) ----------
+
+// Das Popup schließt sich, sobald das neue Fenster den Fokus bekommt.
+// Deshalb öffnet der Service Worker das Fenster.
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (sender.id !== chrome.runtime.id || msg?.type !== "popout") return;
+  openPopout(msg.tabId).then(
+    (id) => sendResponse({ ok: true, id }),
+    (err) => sendResponse({ ok: false, error: String(err) })
+  );
+  return true;
+});
+
+// Ist "Immer als eigenes Fenster" an, hat das Icon kein Popup und landet hier
+chrome.action.onClicked.addListener((tab) => openPopout(tab?.id));
+
+// Position merken, sobald das Fenster verschoben oder skaliert wurde
+chrome.windows.onBoundsChanged.addListener(async (win) => {
+  if (win.id === (await getPopoutId())) await saveBounds(win);
+});
+
+chrome.windows.onRemoved.addListener(async (windowId) => {
+  if (windowId === (await getPopoutId())) await chrome.storage.session.remove("popoutId");
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && "openAsWindow" in changes) applyActionMode();
+});
+chrome.runtime.onStartup.addListener(applyActionMode);
+chrome.runtime.onInstalled.addListener(applyActionMode);
+applyActionMode();

@@ -4,6 +4,10 @@
 
 import * as vault from "./vault.js";
 import { matches, isUsable, hostFromPattern } from "./match.js";
+import { getOpenAsWindow, setOpenAsWindow, saveBounds } from "./popout.js";
+
+// Läuft im eigenen, verschiebbaren Fenster (Pop-out) statt im Toolbar-Popup
+const IS_WINDOW = document.documentElement.classList.contains("is-window");
 
 const $ = (id) => document.getElementById(id);
 const MIN_PW = 10;
@@ -554,7 +558,8 @@ async function fillNow() {
   // beantwortet sie dann mit den gespeicherten Zugangsdaten.
   await chrome.tabs.reload(state.tab.id, { bypassCache: true });
   toast("Wird angemeldet …");
-  setTimeout(() => window.close(), 650);
+  // Das eigene Fenster bleibt offen, nur das Toolbar-Popup schließt sich
+  if (!IS_WINDOW) setTimeout(() => window.close(), 650);
 }
 
 // ---------- Liste ----------
@@ -906,6 +911,7 @@ async function openSettings() {
   }
   select.value = String(minutes);
   $("s-clear").checked = await vault.getClearOnLock();
+  $("s-window").checked = await getOpenAsWindow();
   $("s-change-form").hidden = true;
   $("s-change-toggle").setAttribute("aria-expanded", "false");
   $("s-change-toggle").textContent = "Ändern";
@@ -925,6 +931,11 @@ $("s-autolock").addEventListener("change", async () => {
 $("s-clear").addEventListener("change", async () => {
   await vault.setClearOnLock($("s-clear").checked);
   toast("Gespeichert");
+});
+
+$("s-window").addEventListener("change", async () => {
+  await setOpenAsWindow($("s-window").checked);
+  toast($("s-window").checked ? "Icon öffnet jetzt ein eigenes Fenster" : "Icon öffnet wieder das Popup");
 });
 
 $("s-change-toggle").addEventListener("click", () => {
@@ -1045,10 +1056,41 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // Start
 // =====================================================================
 
-async function loadTabContext() {
-  try {
+const isWebTab = (tab) => !!tab?.url && /^https?:/.test(tab.url);
+
+// Welcher Tab ist "die aktuelle Seite"?
+// Popup: der aktive Tab im eigenen Fenster.
+// Eigenes Fenster: der aktive Tab im zuletzt benutzten Browserfenster,
+// sonst der Tab, aus dem das Fenster geöffnet wurde.
+async function findSourceTab() {
+  if (!IS_WINDOW) {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.url || !/^https?:/.test(tab.url)) return;
+    return tab;
+  }
+  try {
+    const win = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
+    const [tab] = await chrome.tabs.query({ active: true, windowId: win.id });
+    if (isWebTab(tab)) return tab;
+  } catch {
+    // kein normales Fenster offen
+  }
+  const fromParam = Number(new URLSearchParams(location.search).get("tab"));
+  if (fromParam) {
+    try {
+      return await chrome.tabs.get(fromParam);
+    } catch {
+      // Tab gibt es nicht mehr
+    }
+  }
+  return null;
+}
+
+async function loadTabContext() {
+  state.tab = null;
+  state.challenge = null;
+  try {
+    const tab = await findSourceTab();
+    if (!isWebTab(tab)) return;
     state.tab = { id: tab.id, url: new URL(tab.url) };
     const { challenges = {} } = await chrome.storage.session.get("challenges");
     const c = challenges[tab.id];
@@ -1057,6 +1099,61 @@ async function loadTabContext() {
     // Kein Tab-Kontext (z. B. als Optionsseite geöffnet)
   }
 }
+
+// Im eigenen Fenster folgt "Aktuelle Seite" dem Tab, den du gerade benutzt
+let refreshTimer;
+function refreshContextSoon() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(async () => {
+    const before = state.tab ? `${state.tab.id}|${state.tab.url.href}|${state.challenge?.at}` : "";
+    await loadTabContext();
+    const after = state.tab ? `${state.tab.id}|${state.tab.url.href}|${state.challenge?.at}` : "";
+    if (before !== after && !$("view-main").hidden) {
+      renderCurrent();
+      renderList();
+    }
+  }, 150);
+}
+
+if (IS_WINDOW) {
+  chrome.tabs.onActivated.addListener(refreshContextSoon);
+  chrome.tabs.onUpdated.addListener((_, info) => {
+    if (info.url || info.status === "complete") refreshContextSoon();
+  });
+  chrome.windows.onFocusChanged.addListener(refreshContextSoon);
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "session" && "challenges" in changes) refreshContextSoon();
+  });
+
+  // Position merken (zusätzlich zu windows.onBoundsChanged im Service Worker).
+  // Nur im echten Pop-out-Fenster, nicht wenn die Seite z. B. in einem Tab läuft.
+  let last = "";
+  let isPopoutWindow = false;
+  chrome.windows.getCurrent().then((w) => (isPopoutWindow = w.type === "popup"), () => {});
+  const remember = () => {
+    if (!isPopoutWindow) return;
+    const b = { left: window.screenX, top: window.screenY, width: window.outerWidth, height: window.outerHeight };
+    const key = JSON.stringify(b);
+    if (key !== last && b.width > 0) {
+      last = key;
+      saveBounds(b);
+    }
+  };
+  setInterval(remember, 1000);
+  window.addEventListener("pagehide", remember);
+}
+
+// Pop-out-Buttons: der Service Worker öffnet das Fenster, dann schließt sich das Popup
+document.querySelectorAll("[data-popout]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    try {
+      await chrome.runtime.sendMessage({ type: "popout", tabId: state.tab?.id });
+      window.close();
+    } catch {
+      toast("Fenster konnte nicht geöffnet werden", { error: true });
+    }
+  });
+});
 
 $("version").textContent = chrome.runtime.getManifest().version;
 await loadTabContext();
