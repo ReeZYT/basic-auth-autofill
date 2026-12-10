@@ -1,6 +1,7 @@
 // Eigenes, frei verschiebbares Fenster (wie das Pop-out bei Bitwarden).
-// Position und Größe werden gespeichert, damit es beim nächsten Mal wieder
-// auf demselben Monitor aufgeht – z. B. einem, der nicht geteilt wird.
+// Es öffnet sich immer direkt unter dem Toolbar-Icon. Wegschieben (z. B. auf
+// einen Monitor, der nicht geteilt wird) gilt nur, bis es geschlossen wird.
+// Gemerkt wird nur die Größe.
 
 const DEFAULT_SIZE = { width: 392, height: 590 };
 
@@ -9,16 +10,53 @@ export async function getPopoutId() {
   return popoutId ?? null;
 }
 
-export async function saveBounds(bounds) {
-  const clean = {};
-  for (const k of ["left", "top", "width", "height"]) {
-    if (Number.isFinite(bounds[k])) clean[k] = Math.round(bounds[k]);
-  }
-  await chrome.storage.local.set({ popoutBounds: clean });
+export async function saveSize({ width, height }) {
+  if (!(width > 200 && height > 200)) return;
+  await chrome.storage.local.set({ popoutSize: { width: Math.round(width), height: Math.round(height) } });
 }
 
-// Öffnet das Fenster oder holt ein schon offenes nach vorne.
-export async function openPopout(sourceTabId) {
+async function getSize() {
+  const { popoutSize } = await chrome.storage.local.get("popoutSize");
+  return { ...DEFAULT_SIZE, ...(popoutSize || {}) };
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(value, max));
+}
+
+// anchor kommt vom Toolbar-Popup: rechte obere Ecke des Popups (= unter dem
+// Icon) plus der Arbeitsbereich des Monitors, auf dem es gerade ist.
+function positionFromAnchor(anchor, size) {
+  const s = anchor.screen;
+  let left = anchor.right - size.width;
+  let top = anchor.top;
+  if (s && s.width > 0 && s.height > 0) {
+    left = clamp(left, s.left, s.left + s.width - size.width);
+    top = clamp(top, s.top, s.top + s.height - size.height);
+  }
+  return { left: Math.round(left), top: Math.round(top) };
+}
+
+// Ohne Popup-Position (Ausnahmefall): rechts oben im Browserfenster,
+// ungefähr dort, wo die Extension-Icons sitzen.
+async function positionFromBrowserWindow(sourceTabId, size) {
+  try {
+    let win;
+    if (sourceTabId != null) {
+      const tab = await chrome.tabs.get(sourceTabId);
+      win = await chrome.windows.get(tab.windowId);
+    } else {
+      win = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
+    }
+    return { left: win.left + win.width - size.width - 72, top: win.top + 78 };
+  } catch {
+    return {};
+  }
+}
+
+// Öffnet das Fenster unter dem Icon oder holt ein schon offenes nach vorne
+// (dort, wo es gerade ist – z. B. auf dem anderen Monitor).
+export async function openPopout(sourceTabId, anchor) {
   const existing = await getPopoutId();
   if (existing != null) {
     try {
@@ -29,7 +67,9 @@ export async function openPopout(sourceTabId) {
     }
   }
 
-  const { popoutBounds } = await chrome.storage.local.get("popoutBounds");
+  const size = await getSize();
+  const position = anchor ? positionFromAnchor(anchor, size) : await positionFromBrowserWindow(sourceTabId, size);
+
   const params = new URLSearchParams({ mode: "window" });
   if (sourceTabId != null) params.set("tab", String(sourceTabId));
 
@@ -37,15 +77,14 @@ export async function openPopout(sourceTabId) {
     url: chrome.runtime.getURL("popup.html?" + params),
     type: "popup",
     focused: true,
-    ...DEFAULT_SIZE,
-    ...(popoutBounds || {})
+    ...size,
+    ...position
   };
 
   let win;
   try {
     win = await chrome.windows.create(options);
   } catch {
-    // Gespeicherte Position liegt z. B. auf einem Monitor, der nicht mehr da ist
     delete options.left;
     delete options.top;
     win = await chrome.windows.create(options);
@@ -54,7 +93,7 @@ export async function openPopout(sourceTabId) {
   return win.id;
 }
 
-// Toolbar-Icon: normales Popup oder direkt das eigene Fenster
+// "Immer als eigenes Fenster öffnen"
 export async function getOpenAsWindow() {
   const { openAsWindow = false } = await chrome.storage.local.get("openAsWindow");
   return openAsWindow;
@@ -62,10 +101,4 @@ export async function getOpenAsWindow() {
 
 export async function setOpenAsWindow(value) {
   await chrome.storage.local.set({ openAsWindow: !!value });
-  await applyActionMode();
-}
-
-export async function applyActionMode() {
-  const asWindow = await getOpenAsWindow();
-  await chrome.action.setPopup({ popup: asWindow ? "" : "popup.html" });
 }

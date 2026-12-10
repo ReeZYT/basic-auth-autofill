@@ -4,7 +4,7 @@
 
 import * as vault from "./vault.js";
 import { matches, isUsable, hostFromPattern } from "./match.js";
-import { getOpenAsWindow, setOpenAsWindow, saveBounds } from "./popout.js";
+import { getOpenAsWindow, setOpenAsWindow, saveSize } from "./popout.js";
 
 // Läuft im eigenen, verschiebbaren Fenster (Pop-out) statt im Toolbar-Popup
 const IS_WINDOW = document.documentElement.classList.contains("is-window");
@@ -1125,36 +1125,78 @@ if (IS_WINDOW) {
     if (area === "session" && "challenges" in changes) refreshContextSoon();
   });
 
-  // Position merken (zusätzlich zu windows.onBoundsChanged im Service Worker).
+  // Größe merken (zusätzlich zu windows.onBoundsChanged im Service Worker).
   // Nur im echten Pop-out-Fenster, nicht wenn die Seite z. B. in einem Tab läuft.
-  let last = "";
-  let isPopoutWindow = false;
-  chrome.windows.getCurrent().then((w) => (isPopoutWindow = w.type === "popup"), () => {});
-  const remember = () => {
-    if (!isPopoutWindow) return;
-    const b = { left: window.screenX, top: window.screenY, width: window.outerWidth, height: window.outerHeight };
-    const key = JSON.stringify(b);
-    if (key !== last && b.width > 0) {
-      last = key;
-      saveBounds(b);
-    }
-  };
-  setInterval(remember, 1000);
-  window.addEventListener("pagehide", remember);
+  chrome.windows.getCurrent().then((w) => {
+    if (w.type !== "popup") return;
+    let t;
+    window.addEventListener("resize", () => {
+      clearTimeout(t);
+      t = setTimeout(() => saveSize({ width: window.outerWidth, height: window.outerHeight }), 400);
+    });
+  }, () => {});
 }
 
-// Pop-out-Buttons: der Service Worker öffnet das Fenster, dann schließt sich das Popup
-document.querySelectorAll("[data-popout]").forEach((btn) => {
-  btn.addEventListener("click", async () => {
-    try {
-      await chrome.runtime.sendMessage({ type: "popout", tabId: state.tab?.id });
-      window.close();
-    } catch {
-      toast("Fenster konnte nicht geöffnet werden", { error: true });
+// ---------- Pop-out ----------
+
+// Position des Toolbar-Popups (es hängt direkt unter dem Icon).
+// Chrome platziert das Popup erst kurz nach dem Laden, deshalb kurz warten.
+async function popupAnchor() {
+  for (let i = 0; i < 25 && window.screenX === 0 && window.screenY === 0; i++) {
+    await new Promise((r) => setTimeout(r, 15));
+  }
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  if (window.screenX === 0 && window.screenY === 0) return null;
+  return {
+    right: window.screenX + window.outerWidth,
+    top: window.screenY,
+    screen: {
+      left: screen.availLeft ?? 0,
+      top: screen.availTop ?? 0,
+      width: screen.availWidth,
+      height: screen.availHeight
     }
-  });
+  };
+}
+
+// Der Service Worker öffnet das Fenster (das Popup schließt sich dabei)
+async function popOut() {
+  const anchor = await popupAnchor();
+  await chrome.runtime.sendMessage({ type: "popout", tabId: state.tab?.id, anchor });
+  window.close();
+}
+
+document.querySelectorAll("[data-popout]").forEach((btn) => {
+  btn.addEventListener("click", () =>
+    popOut().catch(() => toast("Fenster konnte nicht geöffnet werden", { error: true }))
+  );
 });
+
+// Läuft die Seite als Toolbar-Popup (nicht als Fenster und nicht in einem Tab)?
+async function isToolbarPopup() {
+  if (IS_WINDOW) return false;
+  try {
+    return !(await chrome.tabs.getCurrent());
+  } catch {
+    return false;
+  }
+}
 
 $("version").textContent = chrome.runtime.getManifest().version;
 await loadTabContext();
-await render();
+
+// "Immer als eigenes Fenster öffnen": Das Popup zeigt nichts an, öffnet das
+// Fenster genau an seiner Stelle unter dem Icon und schließt sich.
+let poppedOut = false;
+if ((await isToolbarPopup()) && (await getOpenAsWindow())) {
+  try {
+    await popOut();
+    poppedOut = true;
+  } catch {
+    // Dann eben normal als Popup
+  }
+}
+if (!poppedOut) {
+  document.documentElement.classList.remove("is-booting");
+  await render();
+}

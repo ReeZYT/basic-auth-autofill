@@ -530,3 +530,6 @@ label.setting { cursor: pointer; }
 /* Pop-out-Button oben rechts auf Setup / Gesperrt */
 .view--center { position: relative; }
 .corner-btn { position: absolute; top: var(--s-3); right: var(--s-3); }
+
+/* Toolbar-Popup, das gleich als eigenes Fenster aufgeht: nichts anzeigen */
+html.is-booting .app { visibility: hidden; }
